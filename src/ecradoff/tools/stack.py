@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union, NamedTuple, Literal
 import numpy as np
 import xarray as xr
 
-from interp.wrapper import ArrayGridDesc
+from ecradoff.interp.wrapper import ArrayGridDesc
 
 
 class StackTools(NamedTuple):
@@ -148,8 +148,14 @@ def tools_to_stack_2dgrids(src_arr : xr.DataArray,
 
     out_dim_order = nonintp_dims_src+intp_dims_tgt
     out_shape = tuple(nonintp_ndims_src+intp_ndims_tgt)
+
+    nonintp_coords_src = {
+        name: coord
+        for name, coord in src_arr.coords.items()
+        if all(dim in nonintp_dims_src for dim in coord.dims)
+    }
     out_coords = {
-        **{dim: src_arr.coords[dim] for dim in nonintp_dims_src},
+        **nonintp_coords_src,
         **intp_coords_tgt
     }
 
