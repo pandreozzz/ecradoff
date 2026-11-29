@@ -1,7 +1,7 @@
 
 import os
 
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 import xarray as xr
 import numpy as np
@@ -64,7 +64,9 @@ def _full_rename(ds : xr.Dataset) -> xr.Dataset:
     return ds.rename(rename_dict)
 
 def model_fields(model_files: Union[str, List[str]],
-                 time_sel: Union[None, List[np.datetime64], List[int]] = None):
+                 kwsel_fields : Optional[Dict[str, Any]] = None,
+                 time_sel: Optional[List[np.datetime64]] = None
+                 ) -> xr.Dataset:
     from ecradoff.main.config import TIME_DIM, USE_DASK
     from ecradoff.main.localtypes import NS_DTTYPE
     from ecradoff.tools.ifs import populate_mlfields, compute_sp_from_lnsp
@@ -91,10 +93,16 @@ def model_fields(model_files: Union[str, List[str]],
 
     model_fields = xr.open_mfdataset(all_files, **opends_kwargs) #type: ignore
 
+    if kwsel_fields is None:
+        kwsel_fields = {}
+
     if time_sel is None or len(time_sel) == 0:
         print("Using all model times")
         times = model_fields[TIME_DIM].values.astype(NS_DTTYPE)
     else:
+        if TIME_DIM in kwsel_fields:
+            print(f"Removing {TIME_DIM} from kwsel_fields, using argument of time_sel instead")
+            kwsel_fields.pop(TIME_DIM)
         if isinstance(time_sel[0], int):
             print("Using model times at input indices:")
             times = model_fields[TIME_DIM].isel({TIME_DIM: time_sel}).values.astype(NS_DTTYPE)
@@ -105,7 +113,8 @@ def model_fields(model_files: Union[str, List[str]],
     # Sanity check
     assert isinstance(times[0], np.datetime64)
 
-    model_fields.sel({TIME_DIM: times}, method="nearest").assign_coords({TIME_DIM: times})
+    model_fields = model_fields.sel({TIME_DIM: times}, method="nearest").assign_coords({TIME_DIM: times})
+    model_fields = model_fields.sel(kwsel_fields, method="nearest")
 
     # Rename to standard names if needed
     model_fields = _full_rename(model_fields)

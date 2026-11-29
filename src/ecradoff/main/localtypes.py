@@ -1,8 +1,15 @@
 """Shared types"""
 import numpy as np
 import ctypes as ct
+import xarray as xr
+
+from typing import Union
 
 from ecradoff.main.config import USE_DP
+
+
+NumberOrArray = Union[float, np.ndarray, xr.DataArray]
+DateOrArray = Union[np.datetime64, np.ndarray, xr.DataArray]
 
 FLOAT_DTYPE = np.float64 if USE_DP else np.float32
 

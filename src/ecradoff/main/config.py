@@ -6,6 +6,8 @@ from typing import Any, Dict, Optional
 USE_DASK = True
 USE_DP = False
 
+EXAMPLES_WEBSITE = "https://sites.ecmwf.int/repository/ecradoff_examples_v1/"
+
 # ---------------------------------------------------------------------
 # Paths (computed from script location)
 # ---------------------------------------------------------------------
@@ -20,6 +22,7 @@ SRC_DIR = os.path.join(ECRADOFF_DIR, "src/ecradoff")
 NMLIST_DIR = os.path.join(ECRADOFF_DIR, "namelists")
 
 # Shared Libraries
+SHAREDBINS_DIR = os.path.join(ECRADOFF_DIR, "locals/bin")
 SHAREDLIBS_DIR = os.path.join(ECRADOFF_DIR, "locals/lib")
 INTERP2D_LIB = os.path.join(SHAREDLIBS_DIR, "interp2d.so")
 INTERPVERT_LIB = os.path.join(SHAREDLIBS_DIR, "interpvert.so")
@@ -34,6 +37,9 @@ NDLUT_DIR = os.path.join(DATA_DIR, "ndlut")
 # ecRad
 ECRAD_DIR = os.path.join(ECRADOFF_DIR, "ecrad")
 ECRAD_DATA_DIR = os.path.join(ECRAD_DIR, "data")
+
+# ecRad executable
+ECRAD_BIN = os.path.join(SHAREDBINS_DIR, "ecrad")
 
 # General info
 # Used by parser for now
