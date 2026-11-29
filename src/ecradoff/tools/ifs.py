@@ -233,15 +233,26 @@ def get_wstar(blh : Union[xr.DataArray, np.ndarray],
     """
      Calculate convective velocity scale (w*) from boundary layer parameters.
 
-    Args:
-        blh: Boundary layer height
-        tsurf: Surface temperature
-        q_flx: Specific humidity flux (Kg/m2/s)
-        heat_flx: Heat flux (J/m2/s)
+    Arguments
+    ---------
+    blh : xr.DataArray or np.ndarray
+        Boundary layer height
 
-    Returns:
-        xr.DataArray: Convective velocity scale (w*)
-        assumes rho_air = 1 Kg/m3
+    tsurf : xr.DataArray or np.ndarray
+        Surface temperature
+    heat_flx : xr.DataArray or np.ndarray
+        Heat flux (J/m2/s)
+    q_flx : xr.DataArray or np.ndarray
+        Specific humidity flux (Kg/m2/s)
+
+    Returns
+    -------
+    xr.DataArray
+    Convective velocity scale (w*)
+
+    Notes
+    -----
+    This function assumes rho_air = 1 Kg/m3
     """
     rho_air = 1. # Kg/m3
 
@@ -309,7 +320,8 @@ def get_cloud_level(lwc : xr.DataArray, nlev_below : int = 0,
     )
 
 
-def compute_ice_reff_ifs(dset, lats = None, default_re : float = 10.,
+def compute_ice_reff_ifs(dset, float_dtype : Optional[type] = None,
+                         lats = None, default_re : float = 10.,
                          max_diameter : float = 155,
                          min_diameter : Optional[float] = None):
     """
@@ -343,45 +355,55 @@ def compute_ice_reff_ifs(dset, lats = None, default_re : float = 10.,
     xarray.DataArray "re_ice" containing ice effective radius in micrometers.
     """
 
-    rre2de : float = 0.64952
+    if float_dtype is None:
+        from ecradoff.main.localtypes import FLOAT_DTYPE
+        float_dtype = FLOAT_DTYPE
+
+    rre2de = float_dtype(0.64952)
+
+    def _as_float_dtype(da):
+        return da.astype(float_dtype, copy=False)
 
     if lats is None:
         if "latitude" in dset.coords:
-            lats = dset.latitude
+            lats = _as_float_dtype(dset.latitude)
         elif "lat" in dset.coords:
-            lats = dset.lat
+            lats = _as_float_dtype(dset.lat)
         else:
             raise ValueError(f"Error in compute_ice_reff_ifs: could not find latitude coords in dset!")
 
-    rtt = 273.15
+    rtt = float_dtype(273.15)
 
     if min_diameter is None:
-        min_diameter = 20 + 40*np.cos(np.deg2rad(lats))
+        min_diameter = float_dtype(20) + float_dtype(40)*np.cos(np.deg2rad(lats))
 
     # Do computations where clouds are
     mask        = np.logical_and(dset["cc"] >= 0.001, (dset["ciwc"]+dset["cswc"]) > 0)
 
-    t_safe = dset["t"].clip(min=1.0) # avoid negative temperatures for the computation of reff
-    inv_cc_safe = 1/dset["cc"].clip(min=1e-6) # avoid division by zero for the computation of reff
+    t_safe = _as_float_dtype(dset["t"]).clip(min=float_dtype(1.0)) # avoid negative temperatures for the computation of reff
+    inv_cc_safe = float_dtype(1)/_as_float_dtype(dset["cc"]).clip(min=float_dtype(1e-6)) # avoid division by zero for the computation of reff
 
     # Compute liquid and rain water contents
-    air_density_gm3 = (1000*dset["p"]/(t_safe*RD)).rename("density")
-    iwc_incloud_gm3 = air_density_gm3*(dset["ciwc"]+dset["cswc"])*inv_cc_safe
+    air_density_gm3 = (float_dtype(1000)*_as_float_dtype(dset["p"])/(t_safe*float_dtype(RD))).rename("density")
+    iwc_incloud_gm3 = air_density_gm3*(_as_float_dtype(dset["ciwc"])+_as_float_dtype(dset["cswc"]))*inv_cc_safe
 
-    temp_celsius    = dset["t"] - rtt
+    temp_celsius    = _as_float_dtype(dset["t"]) - rtt
 
-    aiwc = 25.8966 * iwc_incloud_gm3**0.2214
-    biwc = 0.7957  * iwc_incloud_gm3**0.2535
+    aiwc = 25.8966 * iwc_incloud_gm3**float_dtype(0.2214)
+    biwc = 0.7957  * iwc_incloud_gm3**float_dtype(0.2535)
 
 
-    diameter_um = (1.2351 + 0.0105 * temp_celsius) * (aiwc + biwc*(dset["t"] - 83.15))
+    diameter_um = (float_dtype(1.2351) + float_dtype(0.0105) * temp_celsius) * (aiwc + biwc*(_as_float_dtype(dset["t"]) - float_dtype(83.15)))
 
-    diameter_um = diameter_um.clip(min_diameter, max_diameter)
+    diameter_um = diameter_um.clip(
+        float_dtype(min_diameter) if min_diameter is not None else min_diameter,
+        float_dtype(max_diameter) if max_diameter is not None else max_diameter)
     reff = diameter_um * rre2de
 
-    return xr.where(mask, reff, default_re)
+    return xr.where(mask, reff, float_dtype(default_re))
 
-def compute_ccn_ifs(ws :xr.DataArray, lsm : xr.DataArray):
+def compute_ccn_ifs(ws :xr.DataArray, lsm : xr.DataArray,
+                    float_dtype : Optional[type] = None):
     """
     The IFS wind-dependent parametrization for cloud condensation nuclei (CCN) concentration,
     returning a diagnostic value for in-cloud droplet number concentration (Nd)
@@ -398,27 +420,32 @@ def compute_ccn_ifs(ws :xr.DataArray, lsm : xr.DataArray):
     xarray.DataArray
         Cloud condensation nuclei (CCN) concentration.
     """
+    if float_dtype is None:
+        from ecradoff.main.localtypes import FLOAT_DTYPE
+        float_dtype = FLOAT_DTYPE
+
     landmask = lsm > 0.5
     #seamask  = np.logical_not(landmask)
     wind_lt15 = ws < 15
     #wind_lt30 = ws < 30
 
-    a_par = xr.where(wind_lt15, 0.16, 0.13)
-    b_par = xr.where(wind_lt15, 1.45, 1.89)
-    qa = np.minimum(np.exp(a_par*ws+b_par), 327)
+    a_par = xr.where(wind_lt15, float_dtype(0.16), float_dtype(0.13))
+    b_par = xr.where(wind_lt15, float_dtype(1.45), float_dtype(1.89))
+    qa = np.minimum(np.exp(a_par*ws+b_par), float_dtype(327))
 
-    c_par = xr.where(landmask, 2.21, 1.2)
-    d_par = xr.where(landmask, 0.3,  0.5)
-    na = 10**(c_par + d_par*np.log10(qa))
+    c_par = xr.where(landmask, float_dtype(2.21), float_dtype(1.2)).astype(float_dtype)
+    d_par = xr.where(landmask, float_dtype(0.3),  float_dtype(0.5)).astype(float_dtype)
+    na = 10**(c_par + d_par*float_dtype(np.log10(qa)))
 
     nd = xr.where(landmask,
-                  -2.10e-4*na**2 + 0.568*na - 27.9,
-                  -1.15e-3*na**2 + 0.963*na + 5.30
+                  float_dtype(-2.10e-4)*na**float_dtype(2.) + float_dtype(0.568)*na - float_dtype(27.9),
+                  float_dtype(-1.15e-3)*na**float_dtype(2.) + float_dtype(0.963)*na + float_dtype(5.30)
                  )
 
     return nd
 
-def compute_liquid_reff(dset, nd_fields, wood_correction : bool = True,
+def compute_liquid_reff(dset, nd_fields, float_dtype : Optional[type] = None,
+                        wood_correction : bool = True,
                         use_rwc : bool = False,
                         min_reff : float = 4., max_reff : float = 30., cle_reff : float = 2.,
                         min_nd: float = 1., max_nd: float = 3000.,
@@ -466,43 +493,48 @@ def compute_liquid_reff(dset, nd_fields, wood_correction : bool = True,
         liquid effective radius in micrometers.
     """
 
+    if float_dtype is None:
+        from ecradoff.main.localtypes import FLOAT_DTYPE
+        float_dtype = FLOAT_DTYPE
+
     # Global IFS variables STILL TO FILL
-    repscw = 1.e-12 #sec. epsilon for abs. amount in laplace transform
+    repscw = float_dtype(1.e-12) #sec. epsilon for abs. amount in laplace transform
     #replog = 1.e-12 #sec. epsilon for cloud liquid water path
 
-    eps_cc = 1.e-6
-    eps_lwc = repscw
-    eps_cdnc = 1.e-6
+    eps_cc = float_dtype(1.e-6)
+    eps_lwc = float_dtype(repscw)
+    eps_cdnc = float_dtype(1.e-6)
 
     def _to_numpy(x, target_dims):
-        xd = x.transpose(*target_dims).data
+        xd = x.transpose(*target_dims).data.astype(float_dtype)
         if hasattr(xd, "compute"):
             logging.warning("Computing array inside compute_liquid_reff. consider computing beforehand.")
             return xd.compute()
         else:
             return xd
-    ref_da = dset["t"]
-    target_dims = ref_da.dims
-    t = _to_numpy(dset["t"], target_dims)
-    p = _to_numpy(dset["p"], target_dims)
-    cc = _to_numpy(dset["cc"], target_dims)
-    clwc = _to_numpy(dset["clwc"], target_dims)
-    crwc = _to_numpy(dset["crwc"], target_dims)
-    lsm = _to_numpy(dset["lsm"].broadcast_like(ref_da), target_dims)
 
-    inv_cc_safe = 1/cc.clip(min=eps_cc)
+    ref_da = dset["t"].astype(float_dtype)
+    target_dims = ref_da.dims
+    t = _to_numpy(dset["t"], target_dims).astype(float_dtype)
+    p = _to_numpy(dset["p"], target_dims).astype(float_dtype)
+    cc = _to_numpy(dset["cc"], target_dims).astype(float_dtype)
+    clwc = _to_numpy(dset["clwc"], target_dims).astype(float_dtype)
+    crwc = _to_numpy(dset["crwc"], target_dims).astype(float_dtype)
+    lsm = _to_numpy(dset["lsm"].broadcast_like(ref_da), target_dims).astype(float_dtype)
+
+    inv_cc_safe = float_dtype(1)/cc.clip(min=eps_cc)
 
 
     mask  = np.logical_and(cc >= 0.001, (clwc+crwc) > 0)
 
     # Spectral dispersion (land vs. sea) (ZSPECTRAL_DISPERSION)
     #inv_spectr_disp = 1/xr.where(dset["lsm"] > 0.5, spectr_disp_land, spectr_disp_sea)
-    inv_spectr_disp = 1/(spectr_disp_sea + (lsm > 0.5) * (spectr_disp_land - spectr_disp_sea))
+    inv_spectr_disp = (1/(spectr_disp_sea + (lsm > 0.5) * (spectr_disp_land - spectr_disp_sea))).astype(float_dtype)
 
     ratio  = np.cbrt(0.222*inv_spectr_disp)
 
     # Compute liquid and rain water contents
-    air_density_gm3 = 1000 * (p/(t*RD))#.rename("density")
+    air_density_gm3 = float_dtype(1000) * (p/(t*float_dtype(RD)))#.rename("density")
     # In-cloud mean water contents found by dividing by cloud
     # fraction
     lwc_gm3     = air_density_gm3 * clwc * inv_cc_safe
@@ -514,7 +546,7 @@ def compute_liquid_reff(dset, nd_fields, wood_correction : bool = True,
             nd_fields.broadcast_like(ref_da),
             target_dims
         ),
-        min_nd, max_nd)
+        float_dtype(min_nd), float_dtype(max_nd))
 
     if wood_correction:
         # Wood's (2000, eq. 19) adjustment to Martin et al's
@@ -522,18 +554,18 @@ def compute_liquid_reff(dset, nd_fields, wood_correction : bool = True,
 
         valid_lwc = np.isfinite(lwc_gm3) & (lwc_gm3 > repscw)
 
-        rain_ratio = np.full_like(lwc_gm3, eps_lwc, dtype=float)
-        np.divide(rwc_gm3, lwc_gm3, out=rain_ratio, where=valid_lwc)
-        rain_ratio = np.clip(rain_ratio, eps_lwc, None)
+        rain_ratio = np.full_like(lwc_gm3, eps_lwc, dtype=float_dtype)
+        np.divide(rwc_gm3, lwc_gm3, out=rain_ratio, where=valid_lwc).astype(float_dtype)
+        rain_ratio = np.clip(rain_ratio, eps_lwc, None).astype(float_dtype)
 
-        corr = ((1 + ratio)**(2/3) / (1 + 0.2 * ratio * rain_ratio) - 1)
-        wood_factor = np.where(valid_lwc, 1 + corr, 1.0)
+        corr = ((float_dtype(1) + ratio)**float_dtype(2/3) / (float_dtype(1) + float_dtype(0.2) * ratio * rain_ratio) - float_dtype(1))
+        wood_factor = np.where(valid_lwc, float_dtype(1) + corr, float_dtype(1.0))
 
         # rain_ratio  = np.clip(rwc_gm3/lwc_gm3, eps_lwc, None)
         # wood_factor = 1 + (lwc_gm3 > repscw) * ((1 + ratio)**(0.666)/\
         #                         (1+0.2*ratio*rain_ratio) - 1)
     else:
-        wood_factor = 1.
+        wood_factor = float_dtype(1)
 
     # g m-3 and cm-3 units cancel out with density of water
     # 10^6/(1000*1000); need a factor of 10^6 to convert to
@@ -541,7 +573,7 @@ def compute_liquid_reff(dset, nd_fields, wood_correction : bool = True,
     # equation below
     if use_rwc:
         lwc_gm3 = rwc_gm3
-    reff = np.cbrt((0.2387*inv_spectr_disp * lwc_gm3/pot_cdnc))*100*wood_factor
+    reff = np.cbrt((float_dtype(0.2387)*inv_spectr_disp * lwc_gm3/pot_cdnc))*float_dtype(100)*wood_factor
 
     #replog_mask = re_cubed > replog
     #mask &= re_cubed > replog
