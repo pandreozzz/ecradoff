@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Optional, Tuple, Union
 
+from ecradoff.main.localtypes import NumberOrArray, DateOrArray
+
 import numpy as np
 import xarray as xr
 
@@ -14,8 +16,6 @@ REA: float = 1.0
 REPSM: float = 0.409093  # polar axis tilting (radians)
 
 
-NumberOrArray = Union[float, np.ndarray, xr.DataArray]
-DateOrArray = Union[np.datetime64, np.ndarray, xr.DataArray]
 
 class Irradiance:
     """Reproduce IFS astronomical computations (solar time, declination, SZA, etc.).
@@ -650,7 +650,7 @@ def cos_satza_rad(sat_phi : NumberOrArray, sat_lam : NumberOrArray,
 
 def cos_satza_deg(sat_phi : NumberOrArray, sat_lam : NumberOrArray,
                   phi: NumberOrArray, lam: NumberOrArray,
-                  sat_alt_m: float = 35_786.e3,
+                  sat_alt_m: float,
                   zamu0: bool = True
                   ) -> NumberOrArray:
     """Cosine of SATZA (degrees input).
