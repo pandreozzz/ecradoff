@@ -10,6 +10,50 @@ XRCoords = Union[DatasetCoordinates, DataArrayCoordinates]
 
 from ecradoff.interp.grids import GridDesc, GridType
 
+def gen_rectangular_grid(dspace : float,
+                         lonw : float = 0., lone : float = 360.,
+                         latn : float = 90., lats : float = -90.
+                         ) -> XRCoords:
+    """
+    Generates a rectangular grid with spacing dspace.
+
+    Parameters
+    ----------
+    dspace : float
+        Grid spacing.
+    lonw : float
+        Western longitude.
+    lone : float
+        Eastern longitude.
+    latn : float
+        Northern latitude.
+    lats : float
+        Southern latitude.
+
+    Returns
+    -------
+    array
+        Rectangular grid array.
+    """
+    import numpy as np
+    import xarray as xr
+    dspace = abs(dspace)
+
+    if lone >= 360 and lonw<=0:
+        lone = 360 - dspace/10
+    else:
+        lone += dspace
+
+    lone = np.mod(lone, 360)
+    lonw = np.mod(lonw, 360)
+    lone = lone+360. if lone<lonw else lone
+
+    return xr.Dataset(
+        coords={
+            "lon": ("lon", np.mod(np.arange(lonw, lone, dspace, dtype=float), 360)),
+            "lat": ("lat", np.arange(latn, lats, -dspace, dtype=float))
+        }
+    ).coords
 
 class ArrayGridDesc(GridDesc):
     """Grid descriptor with dimensions"""
