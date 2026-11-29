@@ -29,7 +29,7 @@ def load_interp_2d_lib():
     # Interface type declarations
     f_lib_2d.interp_2d_rec2rec.argtypes = head_2dtypes+tail_2dtypes
     f_lib_2d.interp_2d_red2rec.argtypes = head_2dtypes+[c_int_ptr]+tail_2dtypes
-    f_lib_2d.interp_2d_rec2red.argtypes = head_2dtypes+[c_int_ptr]+[ct_int]+[ct_real]
+    f_lib_2d.interp_2d_rec2red.argtypes = head_2dtypes+[c_int_ptr]+[ct_int]+[ct_real, ct_bool]
     f_lib_2d.interp_2d_red2red.argtypes = head_2dtypes+[c_int_ptr]*2+tail_2dtypes
     f_lib_2d.interp_2d_rec2uns.argtypes = head_2dtypes+tail_2dtypes
     f_lib_2d.interp_2d_red2uns.argtypes = head_2dtypes+[c_int_ptr]+tail_2dtypes
