@@ -25,7 +25,7 @@ ECRADBIN = locals/bin/ecrad
 
 all: $(OBJECTS) $(ECRADBIN)
 
-FCSHAREDFLAGS = -fpic -fopenmp -shared
+FCSHAREDFLAGS = -fpic -fopenmp -shared -O3
 
 
 # If CPPFLAGS is empty and PROFILE is intel or intel_atos, set it to fpp, else fail
@@ -56,14 +56,16 @@ clean-flotsam:
 	@if [ -f flotsam/Makefile ]; then \
 		$(MAKE) -C flotsam clean; \
 	fi
-		rm -f locals/lib/libflotsam*
-		rm -rf locals/include/flotsam*
-		rm -rf locals/share/flotsam*
+	rm -f flotsam/Makefile
+	rm -f locals/lib/libflotsam*
+	rm -rf locals/include/flotsam*
+	rm -rf locals/share/flotsam*
 
 clean-adept:
 	@if [ -f Adept-2/Makefile ]; then \
 		$(MAKE) -C Adept-2 clean; \
 	fi
+	rm -f Adept-2/Makefile
 	rm -f locals/lib/libadept*
 	rm -rf locals/include/adept*
 	rm -rf locals/share/adept*

@@ -2,9 +2,12 @@
 Global variables:
 ECRADOFF_DP: whether to use double precision for ecradoff. Default is single - no real reason to go for double
 PROFILE: which profile to use (takes Makefile.PROFILE from ecrad/)
+SKIP_ADEPT2_BUILD: if set to 1, skip building adept2
+SKIP_FLOTSAM_BUILD: if set to 1, skip building flotsam
 SKIP_ECRAD_BUILD: if set to 1, skip building ecrad
 SKIP_LIBS_BUILD: if set to 1, skip building libs for ECRADOFF
 ECRAD_SP: precision for ecrad. default is double. With ecrad flotsam sp build fails because the gauss quadrature (cgqf) code has real(kind=8) hardcoded
+DEBUG: whether to compile with debugging options
 """
 
 from setuptools import setup, Extension
@@ -50,6 +53,7 @@ with open(os.path.join(ROOT_DIR, "flotsam_switch")) as f:
     USE_FLOTSAM = f.read().strip().lower() == "true"
 
 def prGreen(s): print("\033[92m {}\033[00m".format(s))
+def prBlue(s): print("\033[94m {}\033[00m".format(s))
 
 def clean_all_src_dirs():
     """Call make clean everywgere"""
@@ -112,8 +116,14 @@ class BuildExt(build_ext):
         # Default DP
         l_ecrad_sp = os.environ.get('ECRAD_SP','0') == '1'
 
+        # Debug
+        debug_options = os.environ.get('DEBUG', '0') == '1'
+        if debug_options:
+            print(prBlue("[DEBUG] This is a build with debug options"))
+
         # Flotsam debug, minimal checks and nan init
         flotsam_debug = os.environ.get('FLOTSAM_DEBUG', '0') == '1'
+        flotsam_debug = flotsam_debug or debug_options
         flotsam_thread_safe = os.environ.get('FLOTSAM_THREAD_SAFE', '1') == '1'
         flotsam_minimal_checks = os.environ.get('FLOTSAM_MINIMAL_CHECKS', '0') == '1'
         flotsam_nan_init = os.environ.get('FLOTSAM_NAN_INIT', '0') == '1'
@@ -137,6 +147,9 @@ class BuildExt(build_ext):
         skip_ecrad_build = os.environ.get('SKIP_ECRAD_BUILD', '0') == '1'
         skip_ecradoff_libs_build = os.environ.get('SKIP_ECRADOFF_LIBS_BUILD', '0') == '1'
 
+        skip_adept2_build = os.environ.get('SKIP_ADEPT2_BUILD', '0') == '1'
+        skip_flotsam_build = os.environ.get('SKIP_FLOTSAM_BUILD', '0') == '1'
+
         # Do we build ecrad (and dependencies)
         if not skip_ecrad_build:
 
@@ -156,25 +169,30 @@ class BuildExt(build_ext):
             if USE_FLOTSAM:
                 print("This is a FLOTSAM installation", flush=True)
                 # Did we find a BLAS/LAPACK library?
-                if blas_lib is None:
+                if blas_lib is None and not skip_adept2_build:
                     raise ValueError("BLAS_LIB or OPENBLAS_LIB environment required to build Adept2")
 
-                # GCC required for flotsam
-                cmd_gcc_test = ["gcc", '--version']
-                result_gcc_test = subprocess.run(cmd_gcc_test, capture_output=True, text=True)
-                if result_gcc_test.returncode != 0:
-                    raise RuntimeError(f"GCC is required to build flotsam. {result_gcc_test.stderr}")
+                if not skip_flotsam_build:
+                    # GCC required for flotsam
+                    cmd_gcc_test = ["gcc", '--version']
+                    result_gcc_test = subprocess.run(cmd_gcc_test, capture_output=True, text=True)
+                    if result_gcc_test.returncode != 0:
+                        raise RuntimeError(f"GCC is required to build flotsam. {result_gcc_test.stderr}")
 
                 adept2_cpp_flags = self._get_adept2_cppflags(thread_safe=flotsam_thread_safe,
-                                                             minimal_checks=flotsam_minimal_checks,
-                                                             nan_init=flotsam_nan_init)
-                self._build_adept2(ADEPT2_SRC_DIR,
-                                   blas_lapack_lib=blas_lib,
-                                   adept_cpp_flags=adept2_cpp_flags,
-                                   prefix=LOCALS_DIR, debug=flotsam_debug,
-                                   num_threads=num_threads
-                                   )
-                self._build_flotsam(FLOTSAM_SRC_DIR,
+                                                            minimal_checks=flotsam_minimal_checks,
+                                                            nan_init=flotsam_nan_init)
+
+                if not skip_adept2_build:
+                    self._build_adept2(ADEPT2_SRC_DIR,
+                                    blas_lapack_lib=blas_lib,
+                                    adept_cpp_flags=adept2_cpp_flags,
+                                    prefix=LOCALS_DIR, debug=flotsam_debug,
+                                    num_threads=num_threads
+                                    )
+
+                if not skip_flotsam_build:
+                    self._build_flotsam(FLOTSAM_SRC_DIR,
                                     cc="gcc", adept2_dir=LOCALS_DIR,
                                     adept_cpp_flags=adept2_cpp_flags,
                                     prefix=LOCALS_DIR, debug=flotsam_debug,
@@ -187,6 +205,7 @@ class BuildExt(build_ext):
             self._build_ecrad(ECRAD_SRC_DIR,
                               profile=profile,
                               sp_switch=l_ecrad_sp,
+                              debug=debug_options,
                               flotsam_dir=flotsam_dir)
 
         if not skip_ecradoff_libs_build:
@@ -344,17 +363,19 @@ class BuildExt(build_ext):
             # Start writing the flags
             if debug:
                 # debug flag no optimisation
-                cxxflags = "-g -O0"
+                cxxflags = "-O0 -g -Wextra -fno-omit-frame-pointer -fsanitize=address,undefined"
             else:
                 # no debug, but no optimisation either
-                cxxflags = "-O0"
-            cxxflags += " -Wall -march=native"
+                cxxflags = "-O0 -march=native"
+            cxxflags += " -Wall"
             cppflags = f"-I{adept2_include}"
             if adept_cpp_flags != "":
                 cppflags = cppflags + " " + adept_cpp_flags
 
             # LD flags
             ldflags = f"-L{adept2_lib} -Wl,-rpath,{adept2_lib}"
+            if debug:
+                ldflags += " -fsanitize=address,undefined"
             cmd_cf = ["./configure"]
             cmd_cf += [
                 f"CC={cc}",
@@ -387,6 +408,7 @@ class BuildExt(build_ext):
 
     def _build_ecrad(self, ecrad_path, profile : str = "",
                      sp_switch : bool = False,
+                     debug : bool = False,
                      flotsam_dir : Optional[str] = None):
         """Build ecrad using specified compiler configuration"""
 
@@ -406,6 +428,9 @@ class BuildExt(build_ext):
         if flotsam_dir is not None:
             cmd.append(f"FLOTSAM_DIR={flotsam_dir}")
 
+        if debug:
+            cmd.append("DEBUG=1")
+
         # Try compiler-specific Makefile_include
         if profile != "":
             makefile_include = os.path.join(ecrad_path, f'Makefile_include.{profile}')
@@ -421,6 +446,15 @@ class BuildExt(build_ext):
 
         self._easy_logged_run(cmd, log_dir=LOGS_DIR,
                               label="ecrad_build", message="ecRad build")
+
+        if debug and sys.platform == "darwin":
+            try:
+                print("MacOs platform, running dsymutil/lldb", flush=True)
+                executable = os.path.join(ecrad_path, "bin", "ecrad")
+                subprocess.run(["dsymutil", executable], check=True)
+                subprocess.run(["lldb", executable], check=True)
+            except Exception as e:
+                print(f"Failed to run dsymutil/lldb: {e}", flush=True)
 
 setup(
     name='ecradoff',
