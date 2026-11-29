@@ -12,6 +12,9 @@ MODULE mo_interp2d
   implicit none
   private
   public :: interp_2d
+  public :: f_interp_2d_rec2rec, f_interp_2d_rec2red
+  public :: f_interp_2d_red2rec, f_interp_2d_red2red
+  public :: f_interp_2d_red2uns, f_interp_2d_rec2uns
 
 contains
 
@@ -28,12 +31,12 @@ contains
 
   xmax = max(x1,x2)
   xmin = min(x1,x2)
-  
+
   dist = xmax - xmin
   ! Takes the shortest path around th globe.
   if (dist > 180) then
     dist = xmin+360 - xmax
-  endif  
+  endif
 
   END FUNCTION get_dist
 
@@ -44,7 +47,7 @@ contains
   real(realk) :: geodist
 
   geodist = sqrt((sin(dphi*pi/180)+cos(dlam*pi/180))**2 + (cos(phim*2*pi/180)*sin(dlam*pi/180)**2))
-  
+
   END FUNCTION get_geodist
 
   SUBROUTINE get_interp_coeffs_reduced(ysrc, xsrc, ny_src, redpts_src, tgtx, tgty, &
@@ -54,11 +57,11 @@ contains
     integer(intk), intent(in), value :: ny_src
 
       real(realk), intent(in), dimension(ny_src) :: ysrc
-      real(realk), intent(in), dimension(ny_src) :: xsrc  
+      real(realk), intent(in), dimension(ny_src) :: xsrc
     integer(intk), intent(in), dimension(ny_src) :: redpts_src
 
     real(realk), intent(in) :: tgtx, tgty
-    
+
     real(realk), intent(out), dimension(8) :: xysrc
     integer(intk), intent(out), dimension(4) :: xyidxsrc
 
@@ -152,13 +155,13 @@ contains
     end do
     xyidxsrc(3) = xyidxsrc(3) + ilow2
     xyidxsrc(4) = xyidxsrc(4) + ihigh2
-    
+
     ! x11 x12 x21 x22 y11 y12 y21 y22
     xysrc(1) = xsrc(jlow) +360./redpts_src(jlow )*(ilow1 -1)
     xysrc(2) = xsrc(jlow) +360./redpts_src(jlow )*(ihigh1-1)
     xysrc(3) = xsrc(jhigh)+360./redpts_src(jhigh)*(ilow2 -1)
     xysrc(4) = xsrc(jhigh)+360./redpts_src(jhigh)*(ihigh2-1)
-                
+
     xysrc(5) = ysrc(jlow)
     xysrc(6) = ysrc(jlow)
     xysrc(7) = ysrc(jhigh)
@@ -172,7 +175,7 @@ contains
 
     integer(intk), intent(in), value :: ny_src, nx_src
 
-    real(realk), intent(in), dimension(nx_src) :: xsrc  
+    real(realk), intent(in), dimension(nx_src) :: xsrc
     real(realk), intent(in), dimension(ny_src) :: ysrc
 
     real(realk), intent(in) :: tgtx, tgty
@@ -191,7 +194,7 @@ contains
     logical :: xisascending, yisascending
     logical :: xisperiodic
 
-    ! Characterise grid ordering 
+    ! Characterise grid ordering
     xisascending = (xsrc(nx_src) > xsrc(1))
     yisascending = (ysrc(ny_src) > ysrc(1))
 
@@ -304,7 +307,7 @@ contains
         endif
       end do
     endif
-    
+
 
   !write(*,*) "ilow=",ilow," ihigh=",ihigh
   !write(*,*) "jlow=",jlow," jhigh=",jhigh
@@ -350,29 +353,29 @@ contains
 
     use, intrinsic :: ieee_arithmetic, only : ieee_value, ieee_quiet_nan
     use omp_lib
-    
+
     ! Number of fields to interpolate
     integer(intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
     ! Grids types
     integer(intk), intent(in), value  :: typ_src, typ_dst
 
     ! Fields source and interpolated
     real(realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(realk), intent(in), dimension(nx_src) :: xsrc
     real(realk), intent(in), dimension(ny_src) :: ysrc
     real(realk), intent(in), dimension(nx_dst) :: xdst
     real(realk), intent(in), dimension(ny_dst) :: ydst
-    
+
     ! Only for reduced grids - x_ indicates the first longitude for each y_
-    ! and redpts_ defines how many longitude points between x_ and 360. 
+    ! and redpts_ defines how many longitude points between x_ and 360.
     ! per each y_. x_ <= 360./redpts_
     integer(intk), optional, intent(in), dimension(ny_src)  :: redpts_src
     integer(intk), optional, intent(in), dimension(ny_dst)  :: redpts_dst
@@ -387,7 +390,7 @@ contains
     integer(intk), intent(in), value, optional :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(realk), intent(in), value, optional :: abs_tolerance_in
-    
+
 
     ! Default parameters for chunk size and tolerance
     integer(intk) :: actual_chunk_size
@@ -398,7 +401,7 @@ contains
     integer(intk) :: ndimomp
     ! loop variables
     integer(intk) :: jdst, idst, idst_min, idst_max, jj
-    
+
     real(realk) :: tgtx, tgty
     integer(intk) :: tgtidx
     real(realk), dimension(8) :: xysrc
@@ -406,20 +409,20 @@ contains
 
     real(realk) :: x11,x12,x21,x22
     real(realk) :: y11,y12,y21,y22
-    integer(intk) :: xyidxsrc11, xyidxsrc12, xyidxsrc21, xyidxsrc22 
+    integer(intk) :: xyidxsrc11, xyidxsrc12, xyidxsrc21, xyidxsrc22
 
     real(realk) :: timer
-    
-    ! typ_ = 
+
+    ! typ_ =
     ! 1 = lonlat
     ! 2 = reduced
     ! 3 = unstructured
 
-    
+
     ! rectangular
     ! present(redpts_) is false
     ! nxy_ = nx*ny
- 
+
     ! unstructured
     ! present(redpts_) is false
     !
@@ -500,7 +503,7 @@ contains
       ! Regular grids: minimum 16 iterations/chunk to reduce scheduling overhead
       actual_chunk_size = max(2, ndimomp / (num_threads * 4))
     elseif (typ_dst == 2) then
-      ! This is because the workload for latitude ydst(j) 
+      ! This is because the workload for latitude ydst(j)
       ! is determined by redpts_dst(j)
       actual_chunk_size = 1
     elseif (typ_dst == 3 .or. typ_dst == 4) then
@@ -517,7 +520,7 @@ contains
     !$OMP xyidxsrc11, xyidxsrc12, xyidxsrc21, xyidxsrc22, &
     !$OMP x11, x12, x21, x22, y11, y12, y21, y22)
 
-    ! Along y (lats)        
+    ! Along y (lats)
     do jdst=1,ndimomp
       ! Find x range
       select case(typ_dst)
@@ -532,7 +535,7 @@ contains
           idst_max=jdst
       end select
       tgty = ydst(jdst)
-      
+
       do idst=idst_min,idst_max
         !write(*,*) "Thread ",thread_id," (jdst,idst)=(",jdst,",",idst,")"
         select case(typ_dst)
@@ -572,7 +575,7 @@ contains
           !case (4)
           !  call get_interp_coeffs_unstruct(xsrc, ysrc, tgtx, tgty, xysrc(1:8), xyidxsrc(1:4), .false.)
         end select
-        
+
         ! indices are (y=lat,x=lon) lat_row
         ! or (y=lon,x=lat) .not. lat_row
         ! A11 A12 A21 A22
@@ -604,13 +607,13 @@ contains
                                          & y11, y21, y12, y22, &
                                          & x11, x21, x12, x22, &
                                          & fsrc(xyidxsrc11,:), fsrc(xyidxsrc21, :), &
-                                         & fsrc(xyidxsrc12,:), fsrc(xyidxsrc22, :), &                                         
+                                         & fsrc(xyidxsrc12,:), fsrc(xyidxsrc22, :), &
                                          & nsrc, atol)
         !write(*,'(A,I0,A,F6.2,A,F6.2)') "Thread ",thread_id,"tgty=",tgty," tgtx=",tgtx
         endif
-        
 
-      enddo        
+
+      enddo
     enddo
     !$OMP END PARALLEL DO
 
@@ -642,7 +645,7 @@ contains
     ! . A11(lat11,lon11)
     !
     !                                          . A12(lat12,lon12)
-        
+
     if ((get_dist(lon22, lon12)>atol) .and. ((lat22-lat12)>atol)) then ! They are latitude-separated
       w = (lat22-tgtlat)/(lat22-lat12)
       if (lon22-lon12>180) then !The cut line (0 meridian or date line) sits in between
@@ -652,7 +655,7 @@ contains
       else
         lonb = w*lon12+(1-w)*lon22
       endif
-      
+
       if (lonb > 360) then
         lonb = modulo(lonb,360.)
       endif
@@ -698,7 +701,7 @@ contains
     endif
     wa = max(0._realk, min(1._realk, wa))
     fxalat(:) = wa*fsrc21(:) + (1-wa)*fsrc11(:)
-    
+
     if (get_dist(lonb,lona)>atol) then
       w = get_dist(tgtlon,lonb)/get_dist(lonb,lona)
       w = max(0._realk, min(1._realk, w))
@@ -717,27 +720,27 @@ contains
                                & lat_row, &
                                & chunk_size_in, abs_tolerance_in) &
             & bind(C, name="interp_2d_rec2rec")
-    
+
     ! Number of fields to interpolate
     integer(c_intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(c_intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(c_intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
 
     ! Fields source and interpolated
     real(c_realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(c_realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(c_realk), intent(in), dimension(nx_src) :: xsrc
     real(c_realk), intent(in), dimension(ny_src) :: ysrc
     real(c_realk), intent(in), dimension(nx_dst) :: xdst
     real(c_realk), intent(in), dimension(ny_dst) :: ydst
-    
+
     ! Only for reduced grids - x_ indicates the first longitude for each y_
-    ! and redpts_ defines how many longitude points between x_ and 360. 
+    ! and redpts_ defines how many longitude points between x_ and 360.
     ! per each y_. x_ <= 360./redpts_
 
     ! row/col source flattening order switch
@@ -746,7 +749,7 @@ contains
     integer(c_intk), intent(in), value :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(c_realk), intent(in), value :: abs_tolerance_in
-    
+
     ! Grids types
     integer(c_intk) :: typ_src=1
     integer(c_intk) :: typ_dst=1
@@ -758,7 +761,7 @@ contains
                  & typ_src, typ_dst, &
                  & lat_row=(lat_row /= 0), &
                  & chunk_size_in=chunk_size_in, abs_tolerance_in=abs_tolerance_in)
-  
+
   END SUBROUTINE f_interp_2d_rec2rec
 
   SUBROUTINE f_interp_2d_rec2red(fsrc, fdst, ysrc, xsrc, ydst, xdst, &
@@ -769,27 +772,27 @@ contains
                                & lat_row, &
                                & chunk_size_in, abs_tolerance_in) &
             & bind(C, name="interp_2d_rec2red")
-    
+
     ! Number of fields to interpolate
     integer(c_intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(c_intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(c_intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
 
     ! Fields source and interpolated
     real(c_realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(c_realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(c_realk), intent(in), dimension(nx_src) :: xsrc
     real(c_realk), intent(in), dimension(ny_src) :: ysrc
     real(c_realk), intent(in), dimension(nx_dst) :: xdst
     real(c_realk), intent(in), dimension(ny_dst) :: ydst
-    
+
     ! Only for reduced grids - x_ indicates the first longitude for each y_
-    ! and redpts_ defines how many longitude points between x_ and 360. 
+    ! and redpts_ defines how many longitude points between x_ and 360.
     ! per each y_. x_ <= 360./redpts_
     integer(c_intk), intent(in), dimension(ny_dst)  :: redpts_dst
 
@@ -799,7 +802,7 @@ contains
     integer(c_intk), intent(in), value :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(c_realk), intent(in), value :: abs_tolerance_in
-    
+
     ! Grids types
     integer(c_intk) :: typ_src=1
     integer(c_intk) :: typ_dst=2
@@ -812,9 +815,9 @@ contains
                  & redpts_dst=redpts_dst, &
                  & lat_row=(lat_row /= 0),  &
                  & chunk_size_in=chunk_size_in, abs_tolerance_in=abs_tolerance_in)
-  
+
   END SUBROUTINE f_interp_2d_rec2red
-  
+
   SUBROUTINE f_interp_2d_red2rec(fsrc, fdst, ysrc, xsrc, ydst, xdst, &
                                & nsrc, &
                                & ny_src, nx_src, nxy_src, &
@@ -822,27 +825,27 @@ contains
                                & redpts_src, &
                                & chunk_size_in, abs_tolerance_in) &
             & bind(C, name="interp_2d_red2rec")
-    
+
     ! Number of fields to interpolate
     integer(c_intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(c_intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(c_intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
 
     ! Fields source and interpolated
     real(c_realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(c_realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(c_realk), intent(in), dimension(nx_src) :: xsrc
     real(c_realk), intent(in), dimension(ny_src) :: ysrc
     real(c_realk), intent(in), dimension(nx_dst) :: xdst
     real(c_realk), intent(in), dimension(ny_dst) :: ydst
-    
+
     ! Only for reduced grids - x_ indicates the first longitude for each y_
-    ! and redpts_ defines how many longitude points between x_ and 360. 
+    ! and redpts_ defines how many longitude points between x_ and 360.
     ! per each y_. x_ <= 360./redpts_
     integer(c_intk), intent(in), dimension(ny_src)  :: redpts_src
 
@@ -850,7 +853,7 @@ contains
     integer(c_intk), intent(in), value :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(c_realk), intent(in), value :: abs_tolerance_in
-    
+
     ! Grids types
     integer(c_intk) :: typ_src=2
     integer(c_intk) :: typ_dst=1
@@ -863,7 +866,7 @@ contains
                  & redpts_src=redpts_src, &
                  & lat_row=.true.,  &
                  & chunk_size_in=chunk_size_in, abs_tolerance_in=abs_tolerance_in)
-  
+
   END SUBROUTINE f_interp_2d_red2rec
 
   SUBROUTINE f_interp_2d_red2red(fsrc, fdst, ysrc, xsrc, ydst, xdst, &
@@ -873,27 +876,27 @@ contains
                                & redpts_src, redpts_dst, &
                                & chunk_size_in, abs_tolerance_in) &
             & bind(C, name="interp_2d_red2red")
-    
+
     ! Number of fields to interpolate
     integer(c_intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(c_intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(c_intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
 
     ! Fields source and interpolated
     real(c_realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(c_realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(c_realk), intent(in), dimension(nx_src) :: xsrc
     real(c_realk), intent(in), dimension(ny_src) :: ysrc
     real(c_realk), intent(in), dimension(nx_dst) :: xdst
     real(c_realk), intent(in), dimension(ny_dst) :: ydst
-    
+
     ! Only for reduced grids - x_ indicates the first longitude for each y_
-    ! and redpts_ defines how many longitude points between x_ and 360. 
+    ! and redpts_ defines how many longitude points between x_ and 360.
     ! per each y_. x_ <= 360./redpts_
     integer(c_intk), intent(in), dimension(ny_src)  :: redpts_src
     integer(c_intk), intent(in), dimension(ny_dst)  :: redpts_dst
@@ -902,7 +905,7 @@ contains
     integer(c_intk), intent(in), value :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(c_realk), intent(in), value :: abs_tolerance_in
-    
+
     ! Grids types
     integer(c_intk) :: typ_src=2
     integer(c_intk) :: typ_dst=2
@@ -914,7 +917,7 @@ contains
                   & typ_src, typ_dst, &
                   & redpts_src=redpts_src, redpts_dst=redpts_dst, &
                   & lat_row=.true.,  chunk_size_in=chunk_size_in, abs_tolerance_in=abs_tolerance_in)
-  
+
   END SUBROUTINE f_interp_2d_red2red
 
   SUBROUTINE f_interp_2d_red2uns(fsrc, fdst, ysrc, xsrc, ydst, xdst, &
@@ -924,27 +927,27 @@ contains
                                & redpts_src, &
                                & chunk_size_in, abs_tolerance_in) &
             & bind(C, name="interp_2d_red2uns")
-    
+
     ! Number of fields to interpolate
     integer(c_intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(c_intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(c_intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
 
     ! Fields source and interpolated
     real(c_realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(c_realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(c_realk), intent(in), dimension(nx_src) :: xsrc
     real(c_realk), intent(in), dimension(ny_src) :: ysrc
     real(c_realk), intent(in), dimension(nx_dst) :: xdst
     real(c_realk), intent(in), dimension(ny_dst) :: ydst
-    
+
     ! Only for reduced grids - x_ indicates the first longitude for each y_
-    ! and redpts_ defines how many longitude points between x_ and 360. 
+    ! and redpts_ defines how many longitude points between x_ and 360.
     ! per each y_. x_ <= 360./redpts_
     integer(c_intk), intent(in), dimension(ny_src)  :: redpts_src
 
@@ -952,7 +955,7 @@ contains
     integer(c_intk), intent(in), value :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(c_realk), intent(in), value :: abs_tolerance_in
-    
+
     ! Grids types
     integer(c_intk) :: typ_src=2
     integer(c_intk) :: typ_dst=3
@@ -964,7 +967,7 @@ contains
                   & typ_src, typ_dst, &
                   & redpts_src=redpts_src, &
                   & lat_row=.true.,  chunk_size_in=chunk_size_in, abs_tolerance_in=abs_tolerance_in)
-  
+
   END SUBROUTINE f_interp_2d_red2uns
 
   SUBROUTINE f_interp_2d_rec2uns(fsrc, fdst, ysrc, xsrc, ydst, xdst, &
@@ -974,19 +977,19 @@ contains
                                & lat_row, &
                                & chunk_size_in, abs_tolerance_in) &
             & bind(C, name="interp_2d_rec2uns")
-    
+
     ! Number of fields to interpolate
     integer(c_intk), intent(in), value  :: nsrc
 
     ! Grids shapes
     integer(c_intk), intent(in), value  :: ny_src, nx_src, nxy_src
     integer(c_intk), intent(in), value  :: ny_dst, nx_dst, nxy_dst
-    
+
 
     ! Fields source and interpolated
     real(c_realk), intent(in), dimension(nxy_src,nsrc) :: fsrc
     real(c_realk), intent(out), dimension(nxy_dst,nsrc) :: fdst
-    
+
     ! Grid points
     real(c_realk), intent(in), dimension(nx_src) :: xsrc
     real(c_realk), intent(in), dimension(ny_src) :: ysrc
@@ -994,12 +997,12 @@ contains
     real(c_realk), intent(in), dimension(ny_dst) :: ydst
 
     ! row/col flattening order switch
-    integer(c_int), intent(in), value :: lat_row 
+    integer(c_int), intent(in), value :: lat_row
     ! Specify chunk size
     integer(c_intk), intent(in), value :: chunk_size_in
     ! Specify absolute tolerance (default is 10^-3 degrees)
     real(c_realk), intent(in), value :: abs_tolerance_in
-    
+
     ! Grids types
     integer(c_intk) :: typ_src=1
     integer(c_intk) :: typ_dst=3
@@ -1012,7 +1015,7 @@ contains
                  & lat_row=(lat_row /= 0), &
                  & chunk_size_in=chunk_size_in, &
                  & abs_tolerance_in=abs_tolerance_in)
-  
+
   END SUBROUTINE f_interp_2d_rec2uns
-  
+
 END MODULE mo_interp2d

@@ -11,9 +11,9 @@ MODULE mo_interp
 
   implicit none
   private
-  public :: interp, interp_fld
+  public :: interp, interp_fld, f_interp, f_interp_fld
   contains
-  
+
   SUBROUTINE interp(psrc, ptgt, tgtlevs, weights, &
                   & ncom, nsrc, ntgt, nlevsrc, nlevtgt, chunk_size_in)
     use, intrinsic :: ieee_arithmetic, only : ieee_value, ieee_quiet_nan
